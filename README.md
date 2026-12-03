@@ -1,10 +1,18 @@
 # Undersign
 
-Email signatures, made calmly. A small, private, single-file app for creating clean HTML email signatures that work in Gmail, Outlook and Apple Mail.
+Email signatures, made calmly. A simple, minimalist app for clean HTML email signatures. No fuss, no account, no subscription.
 
 **Open the app: [francescoversari87-pixel.github.io/undersign](https://francescoversari87-pixel.github.io/undersign/)**
 
 ![Undersign in light mode](docs/screenshot-light.png)
+
+## Why Undersign
+
+- **Simple.** Fill in your details, pick a style, copy. That is all.
+- **Standalone.** One HTML file. Use it online, or download it and open it offline. Nothing to install.
+- **Free and private.** No account, no subscription, no tracking, no server. Your details stay in your browser.
+- **Yours to shape.** Styles, colours, fonts, logos, languages and several signature sets, all in one calm window.
+- **Made to work everywhere.** Plain tables, inline styles, system fonts and no images: the kind of HTML that Gmail, Outlook and Apple Mail handle well.
 
 ## Quick start
 

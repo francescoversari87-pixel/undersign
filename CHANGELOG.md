@@ -2,6 +2,12 @@
 
 All notable changes to Undersign are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 1.0.1 (2026-12-03)
+
+- Removed the "LinkedIn?" label in the sidebar and the "LinkedIn URL missing" hint under the preview. LinkedIn is optional, like every other social link.
+- The LinkedIn field in "Your details" is now marked "Optional", like the other social links.
+- README: new "Why Undersign" section.
+
 ## 1.0.0 (2026-12-03)
 
 First public release.
