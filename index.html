@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Undersign</title>
+<style>
+/* VOICE: quiet, precise, native; a small Mac utility, not a web page
+   IDEA: a macOS app window: source list, toolbar, canvas, inspector
+   PICTURE: a mail compose sheet on the canvas with the live signature in it
+   COLOUR and TYPE: system greys, system blue for controls, user accent only inside signatures; system font
+   LAYOUT: sidebar | toolbar + canvas + action bar | inspector; stacks on narrow screens */
+:root{color-scheme:light dark;--sys:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+--win:light-dark(#ffffff,#1e1e1f);--side:light-dark(#f0f0f3,#29292b);--canvas:light-dark(#ececef,#161617);--insp:light-dark(#f8f8fa,#232325);
+--ink:light-dark(#1d1d1f,#f5f5f7);--sub:light-dark(#5e5e63,#a1a1a6);--line:light-dark(#dcdce1,#3a3a3c);--fill:light-dark(#e3e3e8,#3a3a3c);
+--blue:light-dark(#0066d6,#2f8fff);--fill-on:#ffffff;--danger:light-dark(#c50012,#ff9a90);--sel:light-dark(#0066d6,#0b5fc4);--btn:light-dark(#ffffff,#3d3d40);--hover:light-dark(rgba(0,0,0,.05),rgba(255,255,255,.07));--knob:light-dark(#ffffff,#636366);--field:light-dark(#ffffff,#2c2c2e);
+--sh:0 .5px 1.5px rgba(0,0,0,.16),0 0 0 .5px rgba(0,0,0,.05)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-app-theme=light]{color-scheme:light}:root[data-app-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--win);color:var(--ink);font:14px/1.45 var(--sys);-webkit-font-smoothing:antialiased;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 45%,transparent);outline-offset:1px;border-radius:7px}
+.app{display:grid;grid-template-columns:224px minmax(0,1fr) 304px;height:100vh}
+.app.wide{grid-template-columns:224px minmax(0,1fr)}
+.app.wide .insp{display:none}
+/* sidebar */
+.side{background:var(--side);border-right:1px solid var(--line);padding:18px 10px;overflow-y:auto}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 8px 16px}
+.brand b{font-size:15px;font-weight:600}
+.brand img{display:block;flex:none}
+.side{display:flex;flex-direction:column}
+.sidefoot{margin-top:auto;padding:16px 4px 0}
+.inst{width:100%;display:flex;align-items:center;justify-content:center;gap:8px}
+.inst img{width:18px;height:18px}
+/* installed Mac app: hidden title bar */
+.native .side{padding-top:46px;app-region:drag}
+.native .side button,.native .side a{app-region:no-drag}
+.native .bar{padding-top:16px;app-region:drag}
+.native .bar button,.native .bar .seg{app-region:no-drag}
+.native .insp{padding-top:22px}
+.side h6{margin:14px 8px 4px;font-size:13px;font-weight:600;color:var(--sub)}
+.nav{display:flex;align-items:center;gap:9px;width:100%;min-height:34px;padding:0 9px;border:0;border-radius:7px;background:none;text-align:left;font-size:14px}
+.nav:hover{background:var(--hover)}
+.nav svg{flex:none;width:17px;height:17px;stroke:var(--blue);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.nav[aria-current=page]{background:var(--sel);color:#fff}
+.nav[aria-current=page] svg{stroke:#fff}
+.nav small{margin-left:auto;font-size:13px;color:var(--sub)}
+.nav[aria-current=page] small{color:#fff}
+/* main */
+.main{display:flex;flex-direction:column;min-height:0;background:var(--win)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 20px;border-bottom:1px solid var(--line);min-height:56px}
+.bar h1{margin:0;font-size:17px;font-weight:600;line-height:1.2}
+.bar p{margin:0;font-size:13px;color:var(--sub)}
+.bar .sp{flex:1}
+.content{flex:1;overflow:auto;background:var(--canvas)}
+.content.page{background:var(--win)}
+/* segmented control */
+.seg{display:inline-flex;background:var(--fill);border-radius:8px;padding:2px;gap:2px}
+.seg button{border:0;background:none;border-radius:6px;min-height:28px;padding:0 11px;font-size:13px;font-weight:500;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--knob);box-shadow:var(--sh)}
+.seg.full{display:flex}.seg.full button{flex:1}
+/* compose canvas */
+.stage{max-width:920px;margin:0 auto;padding:clamp(16px,3vw,32px) clamp(14px,3vw,32px) 40px;display:grid;gap:22px}
+.pvrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
+.pv{margin:0;display:flex;flex-direction:column;align-items:stretch}
+.pv figcaption{font-size:13px;font-weight:600;color:var(--sub);margin:0 2px 8px}
+.pv figcaption span{font-weight:400}
+.pv.ph{align-items:center}.pv.ph figcaption{align-self:stretch}
+.compose{width:100%;background:#fff;color:#222;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.09),0 0 0 .5px rgba(0,0,0,.08);overflow:hidden}
+.compose .hd{border-bottom:1px solid #ececec;padding:10px 20px;font:13px/1.9 var(--sys);color:#6e6e73}
+.compose .hd div{border-bottom:1px solid #f2f2f2}.compose .hd div:last-child{border:0}
+.compose .bd{padding:22px 22px 30px;overflow-x:auto}
+.greet{margin:0 0 6px;font:14px Arial,Helvetica,sans-serif;color:#6e6e73}
+.gap{height:14px}
+.compose.dark{background:#1c1c1e;box-shadow:0 8px 24px rgba(0,0,0,.09),0 0 0 1px rgba(128,128,128,.35)}
+.compose.dark .hd{border-color:#2c2c2e;color:#a1a1a6}.compose.dark .hd div{border-color:#2a2a2c}
+.compose.dark .bd>*{filter:invert(1) hue-rotate(180deg)}
+.compose.phone{max-width:360px;border-radius:26px}
+.compose.phone .bd{padding:18px 16px 26px}
+/* action bar */
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 20px;border-top:1px solid var(--line);background:var(--win)}
+.btn{border:0;border-radius:7px;min-height:32px;padding:0 14px;font-size:13px;font-weight:500;background:var(--btn);box-shadow:var(--sh);white-space:nowrap}
+.btn.pri{background:var(--sel);color:#fff;box-shadow:none}
+.btn.ok{background:#28a745;color:#fff}
+.meta{font-size:13px;color:var(--sub);margin-left:auto;white-space:nowrap}
+.meta.bad{color:var(--danger)}
+.hint{font-size:13px;color:var(--sub)}
+.link{border:0;background:none;color:var(--blue);padding:0;font-size:13px}
+/* inspector */
+.insp{background:var(--insp);border-left:1px solid var(--line);overflow-y:auto;padding:6px 16px 28px}
+.sec{padding:14px 0;border-bottom:1px solid var(--line)}
+.sec:last-child{border:0}
+.sec h2{margin:0 0 10px;font-size:13px;font-weight:600}
+.sec h2 span{font-weight:400;color:var(--sub)}
+.thumbs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.th{border:0;background:#fff;border-radius:8px;padding:0;overflow:hidden;text-align:left;box-shadow:var(--sh);display:flex;flex-direction:column}
+.th .clip{height:62px;overflow:hidden;padding:8px 9px 0;pointer-events:none}
+.th .mini{transform:scale(.45);transform-origin:top left;width:222%}
+.th em{display:block;padding:4px 9px 5px;border-top:1px solid #efeff2;font:500 13px var(--sys);font-style:normal;color:#3a3a3c}
+.th[aria-pressed=true]{box-shadow:0 0 0 2.5px var(--blue)}
+.logos{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.lg{border:0;background:#fff;border-radius:8px;height:64px;display:grid;place-items:center;box-shadow:var(--sh);padding:0}
+.lg>div{pointer-events:none}
+.lg[aria-pressed=true]{box-shadow:0 0 0 2.5px var(--blue)}
+.sw{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.sw button{width:24px;height:24px;border-radius:50%;border:0;padding:0;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)}
+.sw button[aria-pressed=true]{box-shadow:0 0 0 2px var(--insp),0 0 0 4px var(--blue)}
+.sw input{width:30px;height:26px;padding:0;border:0;background:none;cursor:pointer}
+.fl{display:block;font-size:13px;color:var(--sub);margin:10px 0 4px}
+.fl:first-of-type{margin-top:0}
+.in,.sel,textarea{width:100%;min-height:30px;padding:5px 9px;border-radius:7px;border:1px solid var(--line);background:var(--field);font-size:14px}
+.in:focus,.sel:focus,textarea:focus{outline:3px solid color-mix(in srgb,var(--blue) 40%,transparent);outline-offset:0;border-color:var(--blue)}
+.chk{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px}
+.chk input{width:16px;height:16px;accent-color:var(--blue)}
+/* pages */
+.pg{max-width:760px;margin:0 auto;padding:clamp(18px,4vw,40px) clamp(14px,3vw,32px) 48px}
+.grp h3{margin:22px 4px 6px;font-size:13px;font-weight:600;color:var(--sub)}
+.box{background:var(--insp);border:1px solid var(--line);border-radius:10px}
+.row{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:12px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.row label{font-size:14px}
+.row label small{display:block;font-size:13px;color:var(--sub)}
+.row label small.bad{color:var(--danger)}
+.in[aria-invalid=true]{color:var(--danger)}
+.row .in{border-color:transparent;background:transparent;text-align:right}
+.row .in:focus{background:var(--field)}
+.pad{padding:16px}
+.pad p{margin:0 0 12px;color:var(--sub)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;align-items:start}
+.pad h4{margin:0 0 6px;font-size:15px;font-weight:600}
+.pad ol{margin:0;padding-left:20px}.pad li{margin-bottom:5px}
+.tip{font-size:13px;color:var(--sub);margin:10px 0 0}
+.status{font-size:13px;margin:10px 0 0;min-height:1.3em}
+.file{display:inline-flex;align-items:center;position:relative}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.file:focus-within{outline:3px solid color-mix(in srgb,var(--blue) 45%,transparent);border-radius:7px}
+textarea{min-height:110px;font:13px/1.45 ui-monospace,Menlo,monospace;resize:vertical}
+details summary{cursor:pointer;font-size:13px;color:var(--blue);margin-top:12px}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px}
+/* narrow */
+.setrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.setrow:last-child{border:0}.setrow b{font-weight:500}.setrow small{display:block;font-size:13px;color:var(--sub)}
+.btn.danger{color:var(--danger)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.ico{min-width:32px;padding:0}
+.cfm .in{width:130px;min-height:32px}
+.srow{align-items:center;flex-wrap:wrap}
+.sfields{flex:1 1 240px;display:grid;gap:6px}
+.sfields .in{min-height:30px}
+.icob{flex:none;width:40px;height:40px;border-radius:9px;border:1px solid var(--line);background:var(--field);display:grid;place-items:center;padding:0}
+.icob svg,.icpick svg{width:20px;height:20px;stroke:var(--blue);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.icgrid{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fill,40px);gap:6px;padding-top:4px}
+.icpick{width:40px;height:40px;border-radius:9px;border:1px solid var(--line);background:var(--field);display:grid;place-items:center;padding:0}
+.icpick[aria-pressed=true]{border-color:var(--blue);box-shadow:0 0 0 2px color-mix(in srgb,var(--blue) 35%,transparent)}
+@media(max-width:1180px){.pvrow{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1100px){.app{grid-template-columns:200px minmax(0,1fr)}.app .insp{grid-column:2;border-left:0;border-top:1px solid var(--line)}.app{height:auto;min-height:100vh}.content{overflow:visible}.main{min-height:auto}}
+@media(max-width:700px){.app,.app.wide{grid-template-columns:minmax(0,1fr)}.app .insp{grid-column:1}
+ .side{border-right:0;border-bottom:1px solid var(--line);padding:10px;display:flex;gap:4px;overflow-x:auto}
+ .side h6,.brand{display:none}.nav{flex:none;width:auto}.nav small{display:none}
+ .bar{padding:10px 14px}.actions{padding:10px 14px}.meta{margin-left:0;width:100%}
+ .row{grid-template-columns:1fr;gap:4px}.row .in{text-align:left;border-color:var(--line);background:var(--field)}}
+@media(prefers-reduced-motion:reduce){.compose{transition:none}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <nav class="side" id="side" aria-label="Sections"></nav>
+  <div class="main">
+    <header class="bar" id="bar"></header>
+    <main class="content" id="content" tabindex="0"></main>
+    <footer class="actions" id="actions"></footer>
+  </div>
+  <aside class="insp" id="insp" aria-label="Inspector"></aside>
+</div>
+<script>
+{
+/* ---------- constants ---------- */
+const VERSION='1.0.0';
+const COUNTRY={en:'Switzerland',fr:'Suisse',it:'Svizzera'};
+const GREET={en:'Kind regards,',fr:'Meilleures salutations,',it:'Cordiali saluti,'};
+const CTAL={en:'Book a call',fr:'Réserver un appel',it:'Prenota una chiamata'};
+const LANGS=[['en','English'],['fr','Français'],['it','Italiano']];
+const ACCS=[['#0F5E6B','Petrol'],['#2F4A6D','Slate blue'],['#1F4FA3','Royal blue'],['#2E5E3E','Forest green'],['#7A1F3D','Burgundy'],['#A2482B','Terracotta'],['#5B2A5E','Plum'],['#8A6212','Ochre'],['#3A3A3A','Graphite']];
+const STY=[['line','Line'],['mono','Monogram'],['type','Typographic'],['bar','Bar'],['compact','Compact']];
+const LOGOS=[['split','Blocks'],['ring','Ring'],['stamp','Stamp'],['mark','Wordmark']];
+const FONTS=[['arial','Arial','Arial,Helvetica,sans-serif'],['helvetica','Helvetica',"'Helvetica Neue',Helvetica,Arial,sans-serif"],['verdana','Verdana','Verdana,Geneva,sans-serif'],['trebuchet','Trebuchet',"'Trebuchet MS',Helvetica,sans-serif"],['georgia','Georgia',"Georgia,'Times New Roman',serif"]];
+const SEPS=['|','·','•','/'];
+const DEF={name:'Alex Martin',suf:'MSc',ini:'',phone:'+41 00 000 00 00',email:'alex.martin@example.com',li:'',web:'',city:'Lausanne',country:'',cta:'',ctaLabel:'',ig:'',fb:'',gh:'',x:'',yt:''};
+const GROUPS=[['Identity',[['name','Full name'],['suf','Letters after name','Shown in sets where enabled'],['ini','Logo initials','Empty = from your name']]],
+ ['Contact',[['phone','Phone','Write it in international format'],['email','Email'],['web','Website','Optional']]],
+ ['Social links',[['li','LinkedIn','Profile URL'],['ig','Instagram','Optional'],['fb','Facebook','Optional'],['gh','GitHub','Optional'],['x','X','Optional'],['yt','YouTube','Optional']]],
+ ['Location',[['city','City'],['country','Country','Empty = translated automatically']]],
+ ['Booking link',[['cta','Booking URL','Calendly, Google Calendar, etc. Optional'],['ctaLabel','Link text','Empty = "Book a call", translated']]]];
+const CTA_DEF=['full','acad','ai'];
+const SOC=[['li','LinkedIn','in'],['ig','Instagram','IG'],['fb','Facebook','f'],['gh','GitHub','GH'],['x','X','X'],['yt','YouTube','YT']];
+const SOCK=SOC.map(x=>x[0]);
+const V0=[
+ {id:'full',icon:'card',n:'Full',h:'Applications, recruiters, first professional contacts',
+  t:{en:'Project Manager, Digital Operations',fr:'Chef de projet, opérations numériques',it:'Project manager, operazioni digitali'},
+  s:{en:'Operations | Training | Applied AI',fr:'Opérations | Formation | IA appliquée',it:'Operazioni | Formazione | IA applicata'},
+  k:['phone','email','li','web','loc']},
+ {id:'acad',icon:'cap',n:'Academic',h:'Universities, schools, academic contacts',suf:true,
+  t:{en:'Lecturer in Higher Education',fr:'Chargé de cours, enseignement supérieur',it:'Docente, istruzione superiore'},
+  k:['phone','email','li','web','loc']},
+ {id:'ai',icon:'spark',n:'AI',h:'AI and IT roles, tech networking',
+  t:{en:'Applied AI and Automation',fr:'IA appliquée et automatisation',it:'IA applicata e automazione'},
+  s:{en:'Workflows, assistants and training',fr:'Flux de travail, assistants et formation',it:'Flussi di lavoro, assistenti e formazione'},
+  k:['phone','li']},
+ {id:'daily',icon:'plane',n:'Everyday',h:'Replies, follow-ups, short emails',
+  t:{en:'Project Manager',fr:'Chef de projet',it:'Project manager'},k:['phone']},
+ {id:'priv',icon:'house',n:'Private',h:'Insurance, landlord, bank, admin',k:['phone','email']}
+];
+const ICON={
+ card:'<rect x="2.5" y="4" width="15" height="12" rx="2"/><circle cx="7.5" cy="9" r="1.8"/><path d="M5 13.2c.6-1.3 1.5-1.9 2.5-1.9s1.9.6 2.5 1.9M12 8.5h3.5M12 11h3.5"/>',
+ cap:'<path d="M10 4 2.5 7.5 10 11l7.5-3.5z"/><path d="M5.5 9v3.6c1.2 1.1 2.7 1.6 4.5 1.6s3.3-.5 4.5-1.6V9M17.5 7.5v4"/>',
+ spark:'<path d="M10 3.2l1.6 4.2 4.2 1.6-4.2 1.6L10 14.8l-1.6-4.2L4.2 9l4.2-1.6z"/><path d="M15.5 13.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/>',
+ plane:'<path d="M3 10 17 3.5 13.5 16.5 9.5 11.5z"/><path d="M9.5 11.5 17 3.5"/>',
+ house:'<path d="M3.5 9.5 10 4l6.5 5.5V16a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M8 17v-4.5h4V17"/>',
+ brief:'<rect x="2.5" y="6" width="15" height="10.5" rx="2"/><path d="M7 6V4.5A1.5 1.5 0 0 1 8.5 3h3A1.5 1.5 0 0 1 13 4.5V6M2.5 10.5h15"/>',
+ mail:'<rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="m3 5.5 7 5.5 7-5.5"/>',
+ star:'<path d="m10 3 2.1 4.4 4.8.6-3.5 3.3.9 4.7L10 13.7 5.7 16l.9-4.7L3.1 8l4.8-.6z"/>',
+ globe:'<circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2 2 3 4.5 3 7s-1 5-3 7c-2-2-3-4.5-3-7s1-5 3-7z"/>',
+ chat:'<path d="M3.5 5.5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-3.5 3v-3h0a2 2 0 0 1-2-2z"/>',
+ pen:'<path d="M13.5 3.5l3 3L7 16H4v-3z"/><path d="M11.5 5.5l3 3"/>',
+ leaf:'<path d="M4 16c0-7 4.5-11 12-12-.5 7.5-4.5 12-11 12"/><path d="M4 16l6-6"/>',
+ code:'<path d="M7 6l-4 4 4 4M13 6l4 4-4 4M11 4.5l-2 11"/>',
+ heart:'<path d="M10 16.5S3 12.3 3 7.8A3.6 3.6 0 0 1 10 6a3.6 3.6 0 0 1 7 1.8c0 4.5-7 8.7-7 8.7z"/>',
+ bolt:'<path d="M11 2.5 4.5 11H10l-1 6.5L15.5 9H10z"/>',
+ music:'<path d="M8 15.5V4.5l8-1.5v10.5"/><circle cx="6" cy="15.5" r="2"/><circle cx="14" cy="13.5" r="2"/>',
+ home2:'<path d="M2.5 10 10 3.5l7.5 6.5"/><path d="M5 8.5V16h10V8.5"/>',
+ details:'<circle cx="10" cy="7" r="3"/><path d="M4 16.5c1.2-2.6 3.3-3.9 6-3.9s4.8 1.3 6 3.9"/>',
+ save:'<path d="M10 3.5v9M6.5 9 10 12.5 13.5 9"/><path d="M3.5 12.5v2.5a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5v-2.5"/>',
+ app:'<circle cx="10" cy="10" r="2.6"/><path d="M10 2.8v2M10 15.2v2M2.8 10h2M15.2 10h2M4.9 4.9l1.4 1.4M13.7 13.7l1.4 1.4M4.9 15.1l1.4-1.4M13.7 6.3l1.4-1.4"/>',
+ install:'<circle cx="10" cy="10" r="7"/><path d="M8 8a2 2 0 1 1 2.7 1.9c-.5.2-.7.6-.7 1.1v.5M10 13.8v.2"/>'
+};
+const SET_ICONS=['card','cap','spark','plane','house','brief','mail','star','globe','chat','pen','leaf','code','heart','bolt','music'];
+const KS=[['phone','Phone'],['email','Email'],['web','Website'],['loc','Location'],['li','Social links']];
+const defaultSets=(st,lg)=>V0.map(v=>({...JSON.parse(JSON.stringify(v)),style:st||'line',logo:lg||'split',ctaDef:CTA_DEF.includes(v.id)}));
+const PAGES=[['details','Your details'],['app','App settings'],['save','Save & import'],['install','How to install']];
+
+/* ---------- state ---------- */
+let S={view:'full',lang:'en',sets:null,acc:ACCS[0][0],font:'arial',sep:'|',ph:'auto',lim:'text',theme:'system',tint:'blue',greet:'on',cta:{},d:{...DEF},tx:{}};
+const KEY='undersign-v1';
+try{const o=JSON.parse(localStorage.getItem(KEY)||'null');
+ if(o){S={...S,...o,d:{...DEF,...(o.d||{})},tx:o.tx||{},cta:o.cta||{}};if(o.tab&&!o.view)S.view=o.tab}}catch(e){}
+if(!Array.isArray(S.sets)||!S.sets.length)S.sets=defaultSets(STY.some(x=>x[0]===S.style)?S.style:'line',S.logo);
+delete S.style;delete S.logo;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const D=()=>S.d;
+const curV=()=>S.sets.find(v=>v.id===S.view);
+
+/* ---------- helpers ---------- */
+const hx=h=>{h=h.replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');return[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)||0)};
+const toHex=a=>'#'+a.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+const mix=(h,p)=>toHex(hx(h).map(v=>v+(255-v)*p));
+const lum=h=>{const[r,g,b]=hx(h).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*r+.7152*g+.0722*b};
+const on=h=>lum(h)>.45?'#111111':'#ffffff';
+const url=u=>{u=(u||'').trim();if(!u)return'';if(!/^https?:\/\//i.test(u))u='https://'+u;return /^https?:\/\/[^\s<>"'\/:]+\.[^\s<>"'\/:]{2,}(:\d+)?([\/?#][^\s<>"']*)?$/i.test(u)?u:''};
+const tel=p=>{const s=(p||'').trim();return(s.startsWith('+')?'+':'')+s.replace(/\D/g,'')};
+const loc=()=>{const c=D().city.trim(),k=D().country.trim()||COUNTRY[S.lang];return c?c+', '+k:D().country.trim()};
+const inits=()=>{const i=D().ini.trim();if(i)return i.slice(0,3).toUpperCase();const w=D().name.trim().split(/\s+/).filter(Boolean);return(((w[0]||'')[0]||'')+(w.length>1?w[w.length-1][0]:'')).toUpperCase()};
+const txt=(v,f)=>{const o=S.tx[v.id]&&S.tx[v.id][S.lang];if(o&&o[f]!=null)return o[f];return v[f]&&v[f][S.lang]||''};
+const phoneMode=v=>S.ph==='auto'?(v.id==='priv'?'local':'intl'):S.ph;
+const phoneTxt=v=>{const p=D().phone.trim();return phoneMode(v)==='local'?p.replace(/^(\+|00)41\s*/,'0'):p};
+const val=k=>k==='loc'?loc():(SOCK.includes(k)||k==='web')?url(D()[k]):(D()[k]||'').trim();
+const parts=v=>({base:v.k.filter(k=>k!=='li'&&val(k)),soc:v.k.includes('li')?SOCK.filter(k=>val(k)):[]});
+const keys=v=>{const p=parts(v);return[...p.base,...p.soc]};
+const ctaWant=v=>S.cta[v.id]!=null?S.cta[v.id]:!!v.ctaDef;
+const ctaOn=v=>!!url(D().cta)&&ctaWant(v);
+const ctaLab=()=>D().ctaLabel.trim()||CTAL[S.lang];
+const SANS=()=>(FONTS.find(f=>f[0]===S.font)||FONTS[0])[2];
+const SERIF="Georgia,'Times New Roman',serif";
+
+/* ---------- signature HTML ---------- */
+const T='<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:collapse;">';
+const TL='<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:separate;border-spacing:0;">';
+function badge(c,l){return `<span style="display:inline-block;background-color:${c};color:${on(c)};font-family:Arial,Helvetica,sans-serif;font-size:10px;font-weight:bold;line-height:15px;height:15px;padding:0 4px;border-radius:3px;vertical-align:1px;">${l}</span>`}
+function item(k,v,st){
+ const A=S.acc,dark=st==='type',c=dark?'#111111':A;
+ const link=(h,label,col,ul)=>`<a href="${esc(h)}" style="color:${col};text-decoration:${ul?'underline':'none'};">${label}</a>`;
+ if(k==='phone')return link('tel:'+tel(D().phone),esc(phoneTxt(v)),'#333333');
+ if(k==='email')return link('mailto:'+D().email.trim(),esc(D().email.trim()),'#333333');
+ const so=SOC.find(x=>x[0]===k);
+ if(so){const h=esc(url(D()[k]));
+  if(S.lim==='icon')return `<a href="${h}" title="${so[1]}" style="text-decoration:none;">${badge(c,so[2])}</a>`;
+  const word=`<span style="color:${c};font-weight:bold;text-decoration:${dark?'underline':'none'};">${so[1]}</span>`;
+  return `<a href="${h}" style="text-decoration:none;">${S.lim==='both'?badge(c,so[2])+'&nbsp;':''}${word}</a>`}
+ if(k==='web'){const u=url(D().web);return link(u,esc(u.replace(/^https?:\/\/(www\.)?/i,'').replace(/\/$/,'')),c,dark)}
+ return esc(loc());
+}
+const SEP=()=>`<span style="color:#bbbbbb;">&nbsp;&nbsp;${esc(S.sep)}&nbsp;&nbsp;</span>`;
+function joinItems(r,v,st){let h='';r.forEach((k,i)=>{if(i)h+=(S.lim==='icon'&&SOCK.includes(k)&&SOCK.includes(r[i-1]))?'&nbsp;':SEP();h+=item(k,v,st)});return h}
+function contacts(v,st){
+ const p=parts(v),ks=[...p.base,...p.soc];if(!ks.length)return'';
+ const g=(ks.length<=2||st==='compact')?[ks]:[p.base.filter(k=>k==='phone'||k==='email'),p.base.filter(k=>k!=='phone'&&k!=='email'),p.soc].filter(r=>r.length);
+ return g.map(r=>`<div style="margin:0;font-family:${SANS()};font-size:12px;line-height:19px;color:#333333;">${joinItems(r,v,st)}</div>`).join('');
+}
+function tail(v,st){
+ let h='';const x=txt(v,'x').trim();
+ if(x)h+=`<div style="margin:8px 0 0 0;font-family:${st==='type'?SERIF:SANS()};font-size:12px;line-height:17px;font-style:italic;color:#666666;">${esc(x)}</div>`;
+ if(ctaOn(v))h+=`<div style="margin:${x?4:7}px 0 0 0;font-family:${SANS()};font-size:12px;line-height:18px;"><a href="${esc(url(D().cta))}" style="color:${st==='type'?'#111111':S.acc};font-weight:bold;text-decoration:${st==='type'?'underline':'none'};">${esc(ctaLab())}&nbsp;&rarr;</a></div>`;
+ return h;
+}
+const sufTxt=()=>D().suf.trim().replace(/^,\s*/,'');
+function body(v,st){
+ const serif=st==='type',tc=(serif||st==='bar')?'#555555':S.acc,t=txt(v,'t').trim(),s=txt(v,'s').trim();
+ let h=!D().name.trim()&&!(v.suf&&sufTxt())?'':`<div style="margin:0;font-family:${serif?SERIF:SANS()};font-size:${serif?17:15}px;line-height:22px;font-weight:${serif?'normal':'bold'};color:#111111;">${esc(D().name)}${v.suf&&sufTxt()?`<span style="font-weight:normal;font-size:13px;color:#666666;">, ${esc(sufTxt())}</span>`:''}</div>`;
+ if(t)h+=`<div style="margin:0;font-family:${serif?SERIF:SANS()};font-style:${serif?'italic':'normal'};font-size:13px;line-height:18px;color:${tc};">${esc(t)}</div>`;
+ if(s)h+=`<div style="margin:0;font-family:${SANS()};font-size:12px;line-height:17px;color:#707070;">${esc(s)}</div>`;
+ const c=contacts(v,st);
+ if(c)h+=serif?`<div style="margin:8px 0 0 0;padding-top:7px;border-top:1px solid #d6d6d6;">${c}</div>`:`<div style="margin:7px 0 0 0;">${c}</div>`;
+ return h+tail(v,st);
+}
+function logo(id){
+ const A=S.acc,ink=on(A),tint=mix(A,.86),ini=inits()||'?',f=ini[0],rest=ini.slice(1);
+ const cell=(w,h,st,inner)=>`<td align="center" valign="middle" width="${w}" height="${h}" style="width:${w}px;height:${h}px;${st}">${inner}</td>`;
+ if(id==='split')return `${TL}<tr>${cell(24,48,`background-color:${A};border-radius:7px 0 0 7px;color:${ink};font-family:${SERIF};font-size:22px;font-weight:bold;line-height:48px;`,esc(f))}${cell(24,48,`background-color:${tint};border-radius:0 7px 7px 0;color:${A};font-family:${SERIF};font-size:22px;font-weight:bold;line-height:48px;`,esc(rest||' '))}</tr></table>`;
+ if(id==='ring')return `${TL}<tr>${cell(42,42,`border:2px solid ${A};border-radius:50%;color:${A};font-family:${SERIF};font-style:italic;font-weight:bold;font-size:17px;line-height:42px;letter-spacing:0.5px;`,esc(ini))}</tr></table>`;
+ if(id==='stamp')return `${TL}<tr><td style="background-color:${A};padding:3px;border-radius:4px;">${TL}<tr>${cell(40,40,`border:1px solid ${mix(A,.55)};color:${ink};font-family:${SERIF};font-size:15px;font-weight:bold;line-height:40px;letter-spacing:2px;`,esc(ini))}</tr></table></td></tr></table>`;
+ return `${TL}<tr><td style="font-family:${SERIF};font-size:28px;line-height:30px;font-weight:bold;color:#111111;border-bottom:3px solid ${A};padding:0 2px 3px 2px;letter-spacing:-1px;">${esc(f)}<span style="color:${A};">${esc(rest)}</span></td></tr></table>`;
+}
+function sig(v,st){
+ const A=S.acc;
+ if(st==='line')return `${T}<tr><td style="border-left:2px solid ${A};padding:1px 0 1px 12px;">${body(v,st)}</td></tr></table>`;
+ if(st==='mono')return `${T}<tr><td valign="top" style="padding:2px 14px 0 0;">${logo(v.logo)}</td><td valign="top">${body(v,st)}</td></tr></table>`;
+ if(st==='bar')return `${T}<tr><td style="padding:0 0 9px 0;">${T}<tr><td width="36" height="3" style="width:36px;height:3px;line-height:3px;font-size:0;background-color:${A};">&nbsp;</td></tr></table></td></tr><tr><td>${body(v,st)}</td></tr></table>`;
+ if(st==='compact'){const t=txt(v,'t').trim(),c=contacts(v,st);
+  return `${T}<tr><td style="font-family:${SANS()};font-size:13px;line-height:19px;color:#333333;"><span style="font-weight:bold;color:#111111;">${esc(D().name)}</span>${v.suf&&sufTxt()?`<span style="color:#666666;">, ${esc(sufTxt())}</span>`:''}${t?`${SEP()}<span style="color:${A};">${esc(t)}</span>`:''}${c?`<div style="margin:2px 0 0 0;">${c}</div>`:''}${tail(v,st)}</td></tr></table>`}
+ return `${T}<tr><td style="padding:0;">${body(v,st)}</td></tr></table>`;
+}
+function plain(v){
+ const out=[D().name+(v.suf&&sufTxt()?', '+sufTxt():'')],t=txt(v,'t').trim(),s=txt(v,'s').trim(),x=txt(v,'x').trim();
+ if(t)out.push(t);if(s)out.push(s);
+ const m={phone:phoneTxt(v),email:D().email.trim(),web:url(D().web),loc:loc()};SOC.forEach(([k,n])=>m[k]=n+': '+url(D()[k]));
+ const ks=keys(v);if(ks.length)out.push(ks.map(k=>m[k]).join(' '+S.sep+' '));
+ if(x)out.push(x);if(ctaOn(v))out.push(ctaLab()+': '+url(D().cta));
+ return out.join('\n');
+}
+
+/* ---------- app icon & desktop ---------- */
+function drawIcon(size){
+ const c=document.createElement('canvas');c.width=c.height=size;const g=c.getContext('2d');if(!g)return'';g.scale(size/1024,size/1024);
+ const rr=(x,y,w,h,r)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()};
+ g.save();g.shadowColor='rgba(0,0,0,.28)';g.shadowBlur=28;g.shadowOffsetY=12;
+ const bg=g.createLinearGradient(0,100,0,924);bg.addColorStop(0,'#15707d');bg.addColorStop(1,'#0a4450');g.fillStyle=bg;rr(100,100,824,824,186);g.fill();g.restore();
+ const hl=g.createLinearGradient(0,100,0,520);hl.addColorStop(0,'rgba(255,255,255,.18)');hl.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=hl;rr(100,100,824,824,186);g.fill();
+ g.save();g.shadowColor='rgba(0,0,0,.22)';g.shadowBlur=22;g.shadowOffsetY=8;g.fillStyle='#ffffff';rr(265,316,494,393,54);g.fill();g.restore();
+ g.fillStyle='#2BA3B3';rr(328,379,34,266,17);g.fill();
+ g.fillStyle='#0E5A66';rr(411,392,279,58,29);g.fill();
+ g.fillStyle='#8FB9BF';rr(411,493,216,32,16);g.fill();rr(411,563,254,32,16);g.fill();
+ return c.toDataURL('image/png');
+}
+const ICON_SMALL=drawIcon(64);
+let INST=null,IS_APP=false,DESK=null;
+(async()=>{try{
+ if(!(window.claude&&typeof window.claude.use==='function'))return;
+ const d=await window.claude.use('desktop');if(!d)return;DESK=d;
+ if(d.window&&d.app){IS_APP=true;document.documentElement.classList.add('native');
+  d.app.dock.setIcon(drawIcon(512)).catch(()=>{});
+  const WOPT={titleBarStyle:'hiddenInset',minWidth:860,minHeight:560};
+  try{const cur=await d.window.getOptions();const ap=cur&&cur.applied||{};if(ap.titleBarStyle!==WOPT.titleBarStyle||ap.minWidth!==WOPT.minWidth||ap.minHeight!==WOPT.minHeight)await d.window.setOptions(WOPT)}catch(e){d.window.setOptions(WOPT).catch(()=>{})}
+ }else if(d.install){INST=await d.install.state()}
+ render();
+}catch(e){}})();
+async function doInstall(btn){
+ if(!DESK||!DESK.install)return;btn.disabled=true;
+ try{const r=await DESK.install.request();if(r==='installed'){INST='installed';render();return}}catch(e){}
+ btn.disabled=false;
+}
+try{const l=document.createElement('link');l.rel='icon';l.href=drawIcon(64);document.head.appendChild(l)}catch(e){}
+
+/* ---------- UI render ---------- */
+const svg=k=>`<svg viewBox="0 0 20 20" aria-hidden="true">${ICON[k]||ICON.mail}</svg>`;
+const segH=(key,opts)=>`<div class="seg" role="group">${opts.map(([v,n])=>`<button type="button" data-set="${key}" data-val="${esc(v)}" aria-pressed="${S[key]===v}">${n}</button>`).join('')}</div>`;
+function side(){
+ const nav=(id,n,extra,ic)=>`<button type="button" class="nav" data-view="${id}"${S.view===id?' aria-current="page"':''}>${svg(ic||id)}<span>${n}</span>${extra||''}</button>`;
+ $('side').innerHTML=`<div class="brand"><img src="${ICON_SMALL}" width="28" height="28" alt=""><b>Undersign</b></div>
+ <h6>Signatures</h6>${S.sets.map(v=>nav(v.id,esc(v.n),'',v.icon)).join('')}<h6>Settings</h6>${PAGES.map(([id,n])=>nav(id,n,id==='details'&&!url(D().li)?'<small>LinkedIn?</small>':'')).join('')}${INST==='available'?`<div class="sidefoot"><button type="button" class="btn inst" id="doInstall"><img src="${ICON_SMALL}" alt="">Install as Mac app</button></div>`:''}`;
+}
+function bar(){
+ const v=curV();
+ if(!v){$('bar').innerHTML=`<div><h1>${PAGES.find(p=>p[0]===S.view)[1]}</h1></div>`;return}
+ $('bar').innerHTML=`<div><h1>${esc(v.n)}</h1>${v.h?`<p>${esc(v.h)}</p>`:''}</div><span class="sp"></span>${segH('lang',[['en','EN'],['fr','FR'],['it','IT']])}`;
+}
+function stage(){
+ const v=curV(),g=S.greet==='on'?`<p class="greet">${GREET[S.lang]}</p><div class="gap"></div>`:'',h=sig(v,v.style);
+ $('content').className='content';
+ $('content').innerHTML=`<div class="stage">
+ <figure class="pv"><figcaption>Light</figcaption><div class="compose"><div class="hd"><div>To</div><div>Subject</div></div><div class="bd">${g}<div class="sigx" id="sig">${h}</div></div></div></figure>
+ <div class="pvrow"><figure class="pv"><figcaption>Dark mode <span>(approximation of how mail apps invert colours)</span></figcaption><div class="compose dark" inert><div class="bd">${g}<div class="sigx">${h}</div></div></div></figure>
+ <figure class="pv ph"><figcaption>Phone</figcaption><div class="compose phone" inert><div class="bd">${g}<div class="sigx">${h}</div></div></div></figure></div></div>`;
+}
+function actions(){
+ const v=curV();if(!v){$('actions').hidden=true;return}
+ $('actions').hidden=false;
+ const n=sig(v,v.style).length,over=n>10000;
+ $('actions').innerHTML=`<button type="button" class="btn pri" data-copy="rich">Copy signature</button><button type="button" class="btn" data-copy="text">Copy text</button><button type="button" class="btn" data-copy="html">Copy HTML</button>${url(D().li)?'':'<span class="hint">LinkedIn URL missing. <button type="button" class="link" data-view="details">Add it</button></span>'}<span class="meta${over?' bad':''}" id="size">${n.toLocaleString('en-US')} / 10,000 characters (Gmail limit)</span>`;
+}
+const noLinks=h=>h.replace(/<a\s[^>]*>/g,'<span>').replace(/<\/a>/g,'</span>');
+function thumbs(){
+ const v=curV();if(!v||!$('thumbs'))return;
+ $('thumbs').innerHTML=STY.map(([id,n])=>`<button type="button" class="th" data-set="style" data-val="${id}" aria-pressed="${v.style===id}" aria-label="${n}"><div class="clip" aria-hidden="true"><div class="mini">${noLinks(sig(v,id))}</div></div><em>${n}</em></button>`).join('');
+ if($('logos'))$('logos').innerHTML=LOGOS.map(([id,n])=>`<button type="button" class="lg" data-set="logo" data-val="${id}" aria-pressed="${v.logo===id}" aria-label="${n}" title="${n}"><div aria-hidden="true">${logo(id)}</div></button>`).join('');
+}
+function insp(){
+ const v=curV();if(!v){$('insp').innerHTML='';return}
+ const keep=$('insp').scrollTop;
+ const custom=!ACCS.some(a=>a[0].toLowerCase()===S.acc.toLowerCase());
+ const ln=LANGS.find(l=>l[0]===S.lang)[1];
+ $('insp').innerHTML=`
+ <div class="sec"><h2>Style</h2><div class="thumbs" id="thumbs"></div></div>
+ <div class="sec"${v.style==='mono'?'':' hidden'}><h2>Logo</h2><div class="logos" id="logos"></div></div>
+ <div class="sec"><h2>Accent colour</h2><div class="sw">${ACCS.map(([c,n])=>`<button type="button" data-set="acc" data-val="${c}" aria-pressed="${S.acc.toLowerCase()===c.toLowerCase()}" aria-label="${n}" title="${n}" style="background:${c}"></button>`).join('')}<input type="color" id="pick" value="${esc(S.acc)}" aria-label="Custom colour" title="Custom colour"${custom?' style="outline:2px solid var(--blue);border-radius:4px"':''}></div></div>
+ <div class="sec"><h2>Typography</h2><label class="fl" for="font">Font</label><select class="sel" id="font">${FONTS.map(([id,n])=>`<option value="${id}"${S.font===id?' selected':''}>${n}</option>`).join('')}</select><label class="fl">Separator</label><div class="seg full" role="group">${SEPS.map(s=>`<button type="button" data-set="sep" data-val="${esc(s)}" aria-pressed="${S.sep===s}">${esc(s)}</button>`).join('')}</div></div>
+ <div class="sec"><h2>Contacts</h2><label class="fl">Phone format</label><div class="seg full" role="group">${[['auto','Auto'],['intl','+41'],['local','078']].map(([k,n])=>`<button type="button" data-set="ph" data-val="${k}" aria-pressed="${S.ph===k}" title="${k==='auto'?'Local for Private, international for the others':''}">${n}</button>`).join('')}</div><label class="fl">Social links</label><div class="seg full" role="group">${[['text','Text'],['both','Icon + text'],['icon','Icon']].map(([k,n])=>`<button type="button" data-set="lim" data-val="${k}" aria-pressed="${S.lim===k}">${n}</button>`).join('')}</div></div>
+ <div class="sec"><h2>Content</h2>${KS.map(([k,n])=>`<label class="chk" style="margin-top:6px"><input type="checkbox" data-kk="${k}"${v.k.includes(k)?' checked':''}> ${n}</label>`).join('')}<label class="chk" style="margin-top:6px"><input type="checkbox" id="sufOn"${v.suf?' checked':''}> Letters after name</label></div>
+ <div class="sec"><h2>Texts <span>${esc(v.n)}, ${ln}</span></h2>
+  <label class="fl" for="t-t">Title</label><input class="in" id="t-t" data-f="t" type="text">
+  <label class="fl" for="t-s">Second line</label><input class="in" id="t-s" data-f="s" type="text">
+  <label class="fl" for="t-x">Extra line</label><input class="in" id="t-x" data-f="x" type="text" placeholder="Hidden when empty">
+  <label class="chk"><input type="checkbox" id="ctaOn"${ctaWant(v)?' checked':''}> Show booking link</label>
+  ${url(D().cta)?'':'<p class="tip">Add a booking URL in <button type="button" class="link" data-view="details">Your details</button> to use it.</p>'}
+  <p style="margin:12px 0 0"><button type="button" class="link" id="resetT">Restore original texts</button></p></div>`;
+ ['t','s','x'].forEach(f=>{$('t-'+f).value=txt(v,f)});
+ thumbs();$('insp').scrollTop=keep;
+}
+function pageDetails(){
+ $('content').className='content page';
+ $('content').innerHTML=`<div class="pg grp"><p class="hint" style="margin:0 4px">Used in every version and language. Saved automatically in this browser.</p>${GROUPS.map(([g,fs])=>`<h3>${g}</h3><div class="box">${fs.map(([k,l,h])=>`<div class="row"><label for="f-${k}">${l}${h?`<small>${h}</small>`:''}</label><input class="in" id="f-${k}" data-k="${k}" type="${k==='email'?'email':k==='phone'?'tel':(SOCK.includes(k)||k==='web'||k==='cta')?'url':'text'}" autocomplete="off" spellcheck="false"></div>`).join('')}</div>`).join('')}<p style="margin:18px 4px 0"><button type="button" class="link" id="resetD">Restore original details</button></p></div>`;
+ GROUPS.forEach(([,fs])=>fs.forEach(([k])=>{$('f-'+k).value=D()[k]||''}));
+ checkUrls();
+}
+let confirmMode=null,iconOpen=null,delOpen=null,restoreOpen=false;
+function setsManager(){
+ const n=S.sets.length;
+ return `<div class="box">${S.sets.map((v,i)=>`<div class="setrow srow">
+  <button type="button" class="icob" data-icofor="${v.id}" aria-label="Change icon" title="Change icon" aria-expanded="${iconOpen===v.id}">${svg(v.icon)}</button>
+  <div class="sfields"><input class="in" data-sn="${v.id}" value="${esc(v.n)}" aria-label="Name" maxlength="40"><input class="in" data-sh="${v.id}" value="${esc(v.h||'')}" placeholder="Description (optional)" aria-label="Description" maxlength="80"></div>
+  <div class="btnrow">${delOpen===v.id?`<button type="button" class="btn" data-sact="nodel" data-id="${v.id}">Cancel</button><button type="button" class="btn danger" data-sact="del" data-id="${v.id}">Delete</button>`:`<button type="button" class="btn ico" data-sact="up" data-id="${v.id}" aria-label="Move up" title="Move up"${i?'':' disabled'}>&uarr;</button><button type="button" class="btn ico" data-sact="down" data-id="${v.id}" aria-label="Move down" title="Move down"${i<n-1?'':' disabled'}>&darr;</button><button type="button" class="btn" data-sact="dup" data-id="${v.id}">Duplicate</button><button type="button" class="btn danger" data-sact="askdel" data-id="${v.id}"${n>1?'':' disabled'}>Delete</button>`}</div>
+  ${iconOpen===v.id?`<div class="icgrid">${SET_ICONS.map(k=>`<button type="button" class="icpick" data-sact="icon" data-id="${v.id}" data-ic="${k}" aria-pressed="${v.icon===k}" aria-label="${k}">${svg(k)}</button>`).join('')}</div>`:''}
+ </div>`).join('')}
+ <div class="setrow"><div class="btnrow"><button type="button" class="btn pri" data-sact="add">New signature</button></div>${restoreOpen?'<div class="btnrow"><button type="button" class="btn" data-sact="norestore">Cancel</button><button type="button" class="btn danger" data-sact="restore">Restore the five default sets</button></div>':'<button type="button" class="link" data-sact="askrestore">Restore default sets…</button>'}</div></div>
+ <p class="hint" style="margin:8px 4px 0">Style, logo, content and texts of each set are edited on its own page. Colour, font and separator are shared by all sets.</p>`;
+}
+function doReset(mode){
+ const keep={theme:S.theme,tint:S.tint,greet:S.greet};
+ try{['fv-sig','fv-sig2',KEY].forEach(k=>localStorage.removeItem(k))}catch(e){}
+ const base={view:'full',lang:'en',sets:defaultSets(),acc:ACCS[0][0],font:'arial',sep:'|',ph:'auto',lim:'text',theme:'system',tint:'blue',greet:'on',cta:{},d:{...DEF},tx:{}};
+ if(mode==='scratch'){const id=newId();S={...base,...keep,view:'details',sets:[{id,n:'My signature',h:'',icon:'mail',suf:false,k:['phone','email','web','loc','li'],t:{},s:{},style:'line',logo:'split',ctaDef:false}],d:Object.fromEntries(Object.keys(DEF).map(k=>[k,'']))}}
+ else S={...base,view:'app'};
+ confirmMode=null;save();if(location.hash!=='#'+S.view)location.hash=S.view;render();
+}
+const newId=()=>'s'+Date.now().toString(36)+Math.floor(Math.random()*36).toString(36);
+function setsClick(b){
+ if(b.dataset.icofor){iconOpen=iconOpen===b.dataset.icofor?null:b.dataset.icofor;render();return true}
+ const a=b.dataset.sact;if(!a)return false;
+ const i=S.sets.findIndex(v=>v.id===b.dataset.id),v=S.sets[i];
+ if(a==='icon'&&v){v.icon=b.dataset.ic;iconOpen=null}
+ else if(a==='up'&&i>0)[S.sets[i-1],S.sets[i]]=[S.sets[i],S.sets[i-1]];
+ else if(a==='down'&&v&&i<S.sets.length-1)[S.sets[i+1],S.sets[i]]=[S.sets[i],S.sets[i+1]];
+ else if(a==='dup'&&v){const c=JSON.parse(JSON.stringify(v));c.id=newId();c.n=(v.n+' copy').slice(0,40);S.sets.splice(i+1,0,c);if(S.tx[v.id])S.tx[c.id]=JSON.parse(JSON.stringify(S.tx[v.id]));if(S.cta[v.id]!=null)S.cta[c.id]=S.cta[v.id]}
+ else if(a==='askdel')delOpen=b.dataset.id;
+ else if(a==='nodel')delOpen=null;
+ else if(a==='del'&&v&&S.sets.length>1){S.sets.splice(i,1);delete S.tx[v.id];delete S.cta[v.id];delOpen=null}
+ else if(a==='add'){S.sets.push({id:newId(),n:'New signature',h:'',icon:'mail',suf:false,k:['phone','email'],t:{},s:{},style:'line',logo:'split',ctaDef:false})}
+ else if(a==='askrestore')restoreOpen=true;
+ else if(a==='norestore')restoreOpen=false;
+ else if(a==='restore'){const keep=new Set(V0.map(x=>x.id));S.sets.forEach(x=>{if(!keep.has(x.id)){delete S.tx[x.id];delete S.cta[x.id]}});S.sets=defaultSets();restoreOpen=false}
+ save();render();return true;
+}
+function dangerRow(mode,title,desc,label){
+ const open=confirmMode===mode;
+ return `<div class="setrow"><div><b>${title}</b><small>${desc}</small></div>${open?`<div class="btnrow cfm"><input class="in" id="cfmTxt" type="text" placeholder="Type RESET" aria-label="Type RESET to confirm" autocomplete="off" spellcheck="false"><button type="button" class="btn" id="cfmNo">Cancel</button><button type="button" class="btn danger" id="cfmGo" data-mode="${mode}" disabled>Confirm</button></div>`:`<button type="button" class="btn danger" data-ask="${mode}">${label}</button>`}</div>`;
+}
+function pageApp(){
+ $('content').className='content page';
+ const seg=(key,opts)=>segH(key,opts);
+ $('content').innerHTML=`<div class="pg grp">
+ <h3>Signature sets</h3>${setsManager()}
+ <h3>Appearance</h3><div class="box">
+  <div class="setrow"><div><b>Theme</b><small>System follows your Mac.</small></div>${seg('theme',[['system','System'],['light','Light'],['dark','Dark']])}</div>
+  <div class="setrow"><div><b>App tint</b><small>Colour of buttons and the selected item.</small></div>${seg('tint',[['blue','Blue'],['acc','Signature colour']])}</div></div>
+ <h3>Preview</h3><div class="box">
+  <div class="setrow"><div><b>Greeting above the signature</b><small>Only in the preview, never copied.</small></div>${seg('greet',[['on','Show'],['off','Hide']])}</div></div>
+ <h3>Data</h3><div class="box">
+  ${dangerRow('scratch','Start from scratch','One empty signature and empty details, ready for a new person. Theme and app options are kept.','Start from scratch…')}
+  ${dangerRow('all','Reset everything','Back to the original state: the five default sets and the original details. Your changes are deleted.','Reset everything…')}
+ </div>
+ <p class="hint" style="margin:8px 4px 0">Both delete data saved in this browser. Save a file first if you want to keep it.</p>
+ <h3>About</h3><div class="box"><div class="setrow"><div style="display:flex;gap:12px;align-items:center"><img src="${ICON_SMALL}" width="40" height="40" alt=""><div><b>Undersign ${VERSION}</b><small>Email signatures, made calmly. Designed by Francesco Versari, built with Claude. © 2026 Francesco Versari, MIT License.</small></div></div></div>
+  <div class="setrow"><div><b>Privacy</b><small>Works on its own: no account, no server, system fonts only. Your details stay on this device until you save a file.</small></div></div>
+  ${window.claude?`<div class="setrow"><div><b>Mac app</b><small id="instTxt">${INST==='installed'?'Installed on this Mac.':INST==='available'?'Install it to open Undersign in its own window, with its own icon in the Dock.':IS_APP?'You are using the Mac app.':'Open this page in the Claude desktop app to install it as a Mac app.'}</small></div>${INST==='available'?'<button type="button" class="btn pri" id="doInstall">Install…</button>':''}</div>`:''}</div>
+ </div>`;
+}
+const URLK=['web','cta',...SOCK];
+function checkUrls(){URLK.forEach(k=>{const el=$('f-'+k);if(!el)return;const bad=!!D()[k].trim()&&!url(D()[k]);el.setAttribute('aria-invalid',bad);let m=$('m-'+k);if(bad&&!m){m=document.createElement('small');m.id='m-'+k;m.className='bad';m.textContent='Not a valid link, so it is hidden.';el.closest('.row').querySelector('label').appendChild(m)}else if(!bad&&m)m.remove()})}
+function pageSave(){
+ $('content').className='content page';
+ $('content').innerHTML=`<div class="pg"><div class="cols">
+ <div class="box pad"><h4>Save</h4><p>A Markdown file (.md) with all your details, texts and settings, plus the HTML code of the five signatures in the current language and style.</p><div class="btnrow"><button type="button" class="btn pri" id="doSave">Save file…</button><button type="button" class="btn" id="doCopy">Copy file content</button></div><p class="status" id="saveSt" role="status"></p></div>
+ <div class="box pad"><h4>Import</h4><p>Choose a file saved from this app. It replaces the current settings.</p><span class="file btn pri">Choose file…<input type="file" id="impFile" accept=".md,.json,.txt,text/markdown,application/json,text/plain" aria-label="Choose file"></span>
+ <details><summary>Paste the file content instead</summary><textarea id="impText" spellcheck="false" aria-label="File content" style="margin-top:8px"></textarea><div class="btnrow" style="margin-top:8px"><button type="button" class="btn" id="doImp">Import pasted text</button></div></details><p class="status" id="impSt" role="status"></p></div>
+ </div></div>`;
+}
+function pageInstall(){
+ $('content').className='content page';
+ const card=(h,steps,tip)=>`<div class="box pad"><h4>${h}</h4><ol>${steps.map(s=>`<li>${s}</li>`).join('')}</ol>${tip?`<p class="tip">${tip}</p>`:''}</div>`;
+ $('content').innerHTML=`<div class="pg"><div class="cols">
+ ${card('Gmail (browser)',['Gear icon, "See all settings", General tab, Signature section.','"Create new", give it a name (e.g. "Full FR") and paste.','Under "Signature defaults" choose one for new emails and one for replies.','Save at the bottom of the page.'],'Suggested: Full for new emails, Everyday for replies. Switch with the pen icon while writing.')}
+ ${card('Outlook for Mac',['Outlook, Settings, Signatures.','"+" for a new signature, name it and paste.','Set the default signature per account for new messages and replies.'],'Rounded logo corners show as square in Outlook.')}
+ ${card('Mail on iPhone',['Open this app on the iPhone and tap "Copy signature".','Settings, Apps, Mail, Signature; delete the text and paste.','If the formatting disappears, shake the iPhone and tap "Undo".'],'Everyday is enough on the phone. Import your saved file there first.')}
+ ${card('Gmail app on iPhone',['Gmail app, menu, Settings, your account.','"Mobile signature" accepts plain text only.','Use "Copy text" and paste.'],'When the mobile signature is on, the app uses it instead of the browser one.')}
+ ${window.claude?'':'<!--'}${card('Mac app',['Open this page in the Claude desktop app.','Click "Install as Mac app" at the bottom of the sidebar, or in App settings.','Undersign then opens in its own window with its own Dock icon.'],'Data saved in the browser does not move to the app by itself: use Save & import to carry it over.')}${window.claude?'':'-->'}
+ ${card('Other apps',['Thunderbird, Outlook for Windows, CRMs and job portals often ask for HTML.','Use "Copy HTML" and paste it into the HTML or source field.'],'Check the result with "Dark" and "Phone" before using a new signature.')}
+ </div><p class="tip" style="margin:18px 4px 0">This app works on its own: no Claude, no server, no account, system fonts only.</p></div>`;
+}
+function applyTheme(){const r=document.documentElement;if(S.theme==='light'||S.theme==='dark')r.dataset.appTheme=S.theme;else delete r.dataset.appTheme;if(S.tint==='acc'){r.style.setProperty('--blue',S.acc);r.style.setProperty('--sel',lum(S.acc)>.18?toHex(hx(S.acc).map(v=>v*.7)):S.acc)}else{r.style.removeProperty('--blue');r.style.removeProperty('--sel')}}
+function render(){
+ const v=curV();
+ $('app').classList.toggle('wide',!v);
+ side();bar();
+ applyTheme();
+ if(v){stage();insp()}else if(S.view==='details')pageDetails();else if(S.view==='app')pageApp();else if(S.view==='save')pageSave();else pageInstall();
+ actions();
+}
+function refresh(){const v=curV();if(!v)return;const h=sig(v,v.style);document.querySelectorAll('.sigx').forEach(n=>n.innerHTML=h);thumbs();const n=sig(v,v.style).length,z=$('size');if(z){z.textContent=n.toLocaleString('en-US')+' / 10,000 characters (Gmail limit)';z.classList.toggle('bad',n>10000)}}
+function go(t){const ok=S.sets.some(v=>v.id===t)||PAGES.some(p=>p[0]===t);S.view=ok?t:S.sets[0].id;save();render();$('content').scrollTop=0}
+
+/* ---------- events ---------- */
+let tm;const later=()=>{clearTimeout(tm);tm=setTimeout(refresh,150)};
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.view){const t=b.dataset.view;if(location.hash!=='#'+t)location.hash=t;else go(t);return}
+ if(b.dataset.set){const k=b.dataset.set;if(k==='style'||k==='logo'){const v=curV();v[k]=b.dataset.val;if(k==='logo')v.style='mono'}else S[k]=b.dataset.val;save();render();return}
+ if(setsClick(b))return;
+ if(b.dataset.copy){copy(b);return}
+ if(b.id==='resetT'){const v=curV();if(S.tx[v.id])delete S.tx[v.id][S.lang];delete S.cta[v.id];save();render();return}
+ if(b.id==='resetD'){S.d={...DEF};save();render();return}
+ if(b.dataset.ask){confirmMode=b.dataset.ask;render();const t=$('cfmTxt');if(t)t.focus();return}
+ if(b.id==='cfmNo'){confirmMode=null;render();return}
+ if(b.id==='cfmGo'){if(($('cfmTxt').value||'').trim().toUpperCase()!=='RESET')return;doReset(b.dataset.mode);return}
+ if(b.id==='doSave'){doSave();return}
+ if(b.id==='doInstall'){doInstall(b);return}
+ if(b.id==='doCopy'){doCopy();return}
+ if(b.id==='doImp'){importText($('impText').value);return}
+});
+document.addEventListener('input',e=>{
+ const el=e.target;
+ if(el.id==='cfmTxt'){$('cfmGo').disabled=el.value.trim().toUpperCase()!=='RESET';return}
+ if(el.id==='pick'){S.acc=el.value;save();later();if(S.tint==='acc')applyTheme();return}
+ if(el.dataset.k){S.d[el.dataset.k]=el.value;save();checkUrls();return}
+ if(el.dataset.sn||el.dataset.sh){const v=S.sets.find(x=>x.id===(el.dataset.sn||el.dataset.sh));if(v){if(el.dataset.sn)v.n=el.value.slice(0,40)||'Untitled';else v.h=el.value.slice(0,80);save();side()}return}
+ if(el.dataset.f){const v=curV(),o=S.tx[v.id]=S.tx[v.id]||{};(o[S.lang]=o[S.lang]||{})[el.dataset.f]=el.value;save();later()}
+});
+document.addEventListener('change',e=>{
+ const el=e.target;
+ if(el.id==='pick'){render();return}
+ if(el.id==='font'){S.font=el.value;save();render();return}
+ if(el.id==='ctaOn'){S.cta[curV().id]=el.checked;save();refresh();return}
+ if(el.dataset.kk){const v=curV(),k=el.dataset.kk,set=new Set(v.k);el.checked?set.add(k):set.delete(k);v.k=KS.map(x=>x[0]).filter(x=>set.has(x));save();refresh();return}
+ if(el.id==='sufOn'){curV().suf=el.checked;save();refresh();return}
+ if(el.dataset.k){side();return}
+ if(el.id==='impFile'){const f=el.files&&el.files[0];if(!f)return;if(f.size>2e6){status('impSt','That file is too large to be a settings file.',1);return}f.text().then(importText,()=>status('impSt','Could not read the file.',1));el.value=''}
+});
+addEventListener('hashchange',()=>go(location.hash.slice(1)));
+
+/* ---------- copy ---------- */
+async function copy(btn){
+ const v=curV(),mode=btn.dataset.copy,html=sig(v,v.style),pt=plain(v),lab=btn.textContent;let ok=false;
+ try{if(mode==='text'||mode==='html'){await navigator.clipboard.writeText(mode==='text'?pt:html);ok=true}
+  else if(window.ClipboardItem&&navigator.clipboard&&navigator.clipboard.write){await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([pt],{type:'text/plain'})})]);ok=true}}catch(e){}
+ if(!ok){try{const d=document.createElement('div');d.contentEditable='true';d.style.cssText='position:fixed;left:-9999px;top:0;background:#fff;white-space:pre';if(mode==='rich')d.innerHTML=html;else d.textContent=mode==='text'?pt:html;document.body.appendChild(d);const r=document.createRange();r.selectNodeContents(d);const s=getSelection();s.removeAllRanges();s.addRange(r);ok=document.execCommand('copy');s.removeAllRanges();d.remove()}catch(e){}}
+ if(ok){btn.textContent='Copied';btn.classList.add('ok')}
+ else{const el=$('sig');if(el&&mode==='rich'){const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r);btn.textContent='Selected: press Cmd+C'}else btn.textContent='Copy not available'}
+ setTimeout(()=>{btn.textContent=lab;btn.classList.remove('ok')},2400);
+}
+
+/* ---------- save & import ---------- */
+const LNAME={en:'English',fr:'French',it:'Italian'};
+const today=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
+function status(id,msg,bad){const el=$(id);if(!el)return;el.textContent=msg;el.style.color=bad?'var(--danger)':''}
+const PERSIST=['lang','sets','acc','font','sep','ph','lim','theme','tint','greet','cta','d','tx'];
+function exportMd(){
+ const set={app:'fv-email-signatures',v:3,appVersion:VERSION};PERSIST.forEach(k=>set[k]=S[k]);
+ let md=`# Undersign: saved settings\n\nSaved on ${today()} with Undersign ${VERSION}. To restore them, open Undersign, go to "Save & import" and import this file.\n\n## Settings (read by Import, do not edit the structure)\n\n\`\`\`json fv-signatures\n${JSON.stringify(set,null,2)}\n\`\`\`\n\n## Signature HTML (${LNAME[S.lang]})\n`;
+ S.sets.forEach(v=>{md+=`\n### ${v.n} (${(STY.find(x=>x[0]===v.style)||STY[0])[1]})\n\n\`\`\`html\n${sig(v,v.style)}\n\`\`\`\n`});
+ return md;
+}
+let DL=null;(async()=>{try{if(window.claude&&typeof window.claude.use==='function')DL=await window.claude.use('downloads')}catch(e){}})();
+async function doSave(){
+ const name=`Undersign - settings ${today()}.md`,data=exportMd();
+ if(DL){try{await DL.save({filename:name,data});status('saveSt','Saved: '+name);return}
+  catch(e){const c=e&&e.code;if(c==='declined'){status('saveSt','Save cancelled.');return}if(c==='rate_limited'){status('saveSt','A save is already open. Try again in a moment.',1);return}}}
+ if(!window.claude){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/markdown'}));a.download=name;document.body.appendChild(a);a.click();a.remove();status('saveSt','Saved: '+name);return}catch(e){}}
+ status('saveSt','Saving a file is not available here. Use "Copy file content" and paste it into a new .md or .txt file.',1);
+}
+async function doCopy(){
+ const data=exportMd();let ok=false;
+ try{await navigator.clipboard.writeText(data);ok=true}catch(e){}
+ if(!ok){try{const t=document.createElement('textarea');t.value=data;t.style.cssText='position:fixed;left:-9999px';document.body.appendChild(t);t.select();ok=document.execCommand('copy');t.remove()}catch(e){}}
+ status('saveSt',ok?'Copied. Paste it into a new file and save it as .md or .txt.':'Could not copy here.',!ok);
+}
+const str=(x,n)=>typeof x==='string'?x.slice(0,n):null;
+function cleanSets(a){
+ if(!Array.isArray(a)||!a.length)return null;const out=[],seen=new Set();
+ a.slice(0,20).forEach(x=>{if(!x||typeof x!=='object')return;const id=String(x.id||'');if(!/^[a-z0-9]{1,24}$/i.test(id)||seen.has(id)||PAGES.some(p=>p[0]===id))return;seen.add(id);
+  const tl=o=>{const r={};if(o&&typeof o==='object')LANGS.forEach(([l])=>{const s=str(o[l],300);if(s!==null)r[l]=s});return r};
+  out.push({id,n:str(x.n,40)||'Untitled',h:str(x.h,80)||'',icon:SET_ICONS.includes(x.icon)?x.icon:'mail',suf:!!x.suf,k:KS.map(k=>k[0]).filter(k=>Array.isArray(x.k)&&x.k.includes(k)),t:tl(x.t),s:tl(x.s),style:STY.some(s=>s[0]===x.style)?x.style:'line',logo:LOGOS.some(s=>s[0]===x.logo)?x.logo:'split',ctaDef:!!x.ctaDef})});
+ return out.length?out:null;
+}
+function importText(raw){
+ raw=String(raw||'');let o=null;
+ const m=raw.match(/```json[^\n]*\n([\s\S]*?)```/);
+ try{o=JSON.parse(m?m[1]:raw.trim())}catch(e){}
+ if(!o||typeof o!=='object'||o.app!=='fv-email-signatures'){status('impSt','No settings found. Use a file saved from this app.',1);return}
+ const n={...S,d:{...DEF},tx:{},cta:{}};
+ n.sets=cleanSets(o.sets)||defaultSets(STY.some(x=>x[0]===o.style)?o.style:'line',LOGOS.some(x=>x[0]===o.logo)?o.logo:'split');
+ if(!n.sets.some(v=>v.id===n.view))n.view=n.sets[0].id;
+ if(LANGS.some(l=>l[0]===o.lang))n.lang=o.lang;
+ if(FONTS.some(s=>s[0]===o.font))n.font=o.font;
+ if(SEPS.includes(o.sep))n.sep=o.sep;
+ if(['auto','intl','local'].includes(o.ph))n.ph=o.ph;
+ if(['text','both','icon'].includes(o.lim))n.lim=o.lim;
+ if(['system','light','dark'].includes(o.theme))n.theme=o.theme;
+ if(['blue','acc'].includes(o.tint))n.tint=o.tint;
+ if(['on','off'].includes(o.greet))n.greet=o.greet;
+ if(/^#[0-9a-f]{6}$/i.test(o.acc||''))n.acc=o.acc;
+ if(o.d&&typeof o.d==='object')Object.keys(DEF).forEach(k=>{const s=str(o.d[k],300);if(s!==null)n.d[k]=s});
+ if(o.cta&&typeof o.cta==='object')n.sets.forEach(v=>{if(typeof o.cta[v.id]==='boolean')n.cta[v.id]=o.cta[v.id]});
+ if(o.tx&&typeof o.tx==='object')n.sets.forEach(v=>{const t=o.tx[v.id];if(!t||typeof t!=='object')return;LANGS.forEach(([l])=>{const e=t[l];if(!e||typeof e!=='object')return;const r={};['t','s','x'].forEach(f=>{const s=str(e[f],300);if(s!==null)r[f]=s});if(Object.keys(r).length)(n.tx[v.id]=n.tx[v.id]||{})[l]=r})});
+ S=n;save();side();applyTheme();status('impSt','Imported. Details, texts and settings are restored.');
+ const ta=$('impText');if(ta)ta.value='';
+}
+
+go(location.hash.slice(1)||S.view);
+}
+</script>
+</body>
+</html>
