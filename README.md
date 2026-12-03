@@ -2,14 +2,17 @@
 
 Email signatures, made calmly. A small, private, single-file app for creating clean HTML email signatures that work in Gmail, Outlook and Apple Mail.
 
+**Open the app: [francescoversari87-pixel.github.io/undersign](https://francescoversari87-pixel.github.io/undersign/)**
+
 ![Undersign in light mode](docs/screenshot-light.png)
 
-## Use it
+## Quick start
 
-- **Online:** open the GitHub Pages site of this repository.
-- **Offline:** download `index.html` and open it in any modern browser. There is nothing to install.
+1. Open the [live app](https://francescoversari87-pixel.github.io/undersign/), or download `index.html` and open it in any modern browser.
+2. Go to **Your details** and fill in your name, role, phone and email.
+3. Pick a signature set in the sidebar, choose a style, and press **Copy signature**.
 
-Then fill in **Your details**, pick a signature set, choose a style and press **Copy signature**. The **How to install** page explains how to paste it into Gmail, Outlook for Mac, Mail on iPhone and the Gmail app.
+There is nothing to install and no account to create.
 
 ## Features
 
@@ -21,6 +24,60 @@ Then fill in **Your details**, pick a signature set, choose a style and press **
 - **Email-safe output.** Table-based HTML with inline styles and system fonts. Copy as a rich signature, plain text or HTML code.
 - **Save and import.** Keep all your settings in a Markdown file and load them on another device.
 - **Mac feel.** Sidebar, inspector, light and dark themes. When opened as an artifact in the Claude desktop app, it can be installed as a Mac app with its own Dock icon.
+
+![Undersign in dark mode](docs/screenshot-dark.png)
+
+### Styles
+
+![The five signature styles](docs/screenshot-styles.png)
+
+### Your details
+
+![The Your details page](docs/screenshot-details.png)
+
+### App settings
+
+![The App settings page](docs/screenshot-app-settings.png)
+
+## Install your signature
+
+Use **Copy signature** in the app, then paste it into your mail app.
+
+### Gmail (browser)
+
+1. Click the gear icon, then **See all settings**. Stay on the **General** tab and scroll to **Signature**.
+2. Click **Create new**, give it a name (for example "Full FR") and paste.
+3. Under **Signature defaults**, choose one signature for new emails and one for replies.
+4. Click **Save Changes** at the bottom of the page.
+
+### Outlook for Mac
+
+1. Open **Outlook**, then **Settings**, then **Signatures**.
+2. Click **+** for a new signature, name it and paste.
+3. Set the default signature for each account, for new messages and for replies.
+
+Rounded logo corners show as square in Outlook.
+
+### Mail on iPhone
+
+1. Open Undersign on the iPhone and tap **Copy signature**.
+2. Go to **Settings**, **Apps**, **Mail**, **Signature**. Delete the old text and paste.
+3. If the formatting disappears, shake the iPhone and tap **Undo**.
+
+Tip: import your saved settings file on the iPhone first, so your details are there.
+
+### Gmail app
+
+1. In the Gmail app, open the menu, then **Settings**, then your account.
+2. **Mobile signature** accepts plain text only, so use **Copy text** in Undersign and paste.
+
+When the mobile signature is on, the Gmail app uses it instead of your browser signature.
+
+## Limitations
+
+- **The dark mode preview is an approximation.** Every mail app changes colours in dark mode in its own way. The preview shows a likely result, not an exact one.
+- **No images, by design.** Many mail apps block images or show them as attachments. Logos are built from HTML and text, so nothing gets blocked.
+- **Your data lives in your browser.** Your details are kept in this browser only. If you clear your browser data or switch device, they are gone unless you saved a settings file from **Save & import**.
 
 ## Privacy
 
